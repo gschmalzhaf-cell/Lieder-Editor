@@ -18,6 +18,7 @@ import {
   parseSectionName,
   parseSongBytes,
   partDisplayName,
+  resolvePartContext,
   serializeSong,
   sngFilename,
   splitPartLanguages,
@@ -300,6 +301,49 @@ describe('Zweisprachige Lieder (Aufteilen & Zusammenführen)', () => {
       'That saved a wretch',
       '##2 die Gnade fand',
     ]);
+
+    // Einsprachige Folie (ohne ##2) in einem ##2-Lied darf NICHT abwechselnd zerrissen werden
+    const monoPart: Part = {
+      id: 'b2',
+      type: 'refrain',
+      name: 'Chorus 2',
+      lines: ['Zeile A', 'Zeile B', 'Zeile C'],
+      origin: 'datei',
+    };
+    const splitMono = splitPartLanguages(monoPart, 2, true);
+    expect(splitMono.lang1).toEqual(['Zeile A', 'Zeile B', 'Zeile C']);
+    expect(splitMono.lang2).toEqual([]);
+    expect(splitMono.style).toBe('prefixed');
+  });
+
+  it('Fortsetzungsfolien ohne eigenen Namen erben Sektion und Farbe (z. B. Strophe 1 · Folie 2)', () => {
+    const parts: Part[] = [
+      { id: '1', type: 'strophe', name: 'Verse 1', lines: ['A'], origin: 'datei' },
+      { id: '2', type: 'weiterer', name: null, lines: ['B'], origin: 'datei' },
+      { id: '3', type: 'weiterer', name: null, lines: ['C'], origin: 'datei' },
+      { id: '4', type: 'refrain', name: 'Chorus 1', lines: ['D'], origin: 'datei' },
+      { id: '5', type: 'weiterer', name: null, lines: ['E'], origin: 'datei' },
+    ];
+    expect(resolvePartContext(parts, 0)).toEqual({
+      displayName: 'Strophe 1',
+      effectiveType: 'strophe',
+      isContinuation: false,
+    });
+    expect(resolvePartContext(parts, 1)).toEqual({
+      displayName: 'Strophe 1 · Folie 2',
+      effectiveType: 'strophe',
+      isContinuation: true,
+    });
+    expect(resolvePartContext(parts, 2)).toEqual({
+      displayName: 'Strophe 1 · Folie 3',
+      effectiveType: 'strophe',
+      isContinuation: true,
+    });
+    expect(resolvePartContext(parts, 4)).toEqual({
+      displayName: 'Refrain 1 · Folie 2',
+      effectiveType: 'refrain',
+      isContinuation: true,
+    });
   });
 });
 

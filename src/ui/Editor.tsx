@@ -24,7 +24,9 @@ import {
   isSongBilingual,
   nameForNewPart,
   nextPartId,
+  resolvePartContext,
   sngFilename,
+  songUsesPrefixedStyle,
   validateSongDetailed,
 } from '../sng';
 import type { HeaderFields, Part, PartType, Song, ValidationIssue } from '../sng';
@@ -105,6 +107,7 @@ export default function Editor({ history, onExit }: Props) {
   }, []);
 
   const langCount = song.langCount || 1;
+  const usesPrefixed = songUsesPrefixedStyle(song);
   const bilingual = langCount <= 2 && isSongBilingual(song);
 
   const toggleBilingual = (enabled: boolean) => {
@@ -316,6 +319,18 @@ export default function Editor({ history, onExit }: Props) {
           ausgegeben.
         </div>
       )}
+      {langCount === 1 && bilingual && (
+        <div className="hinweis hinweis--aktion" role="status">
+          <span>
+            <strong>Hinweis zu den Sprachen:</strong> Diese Datei enthält zweisprachige Zeilen, ist
+            aber noch als „1 Sprache“ eingetragen. In SongBeamer wird die 2. Sprache dann oft nicht
+            richtig angezeigt oder lässt sich nicht umschalten.
+          </span>
+          <button type="button" className="primaer" onClick={() => toggleBilingual(true)}>
+            Auf 2 Sprachen korrigieren
+          </button>
+        </div>
+      )}
       {notice && (
         <div className="hinweis" role="status">
           {notice}
@@ -378,26 +393,33 @@ export default function Editor({ history, onExit }: Props) {
               items={song.parts.map((p) => p.id)}
               strategy={verticalListSortingStrategy}
             >
-              {song.parts.map((part, i) => (
-                <PartCard
-                  key={part.id}
-                  part={part}
-                  index={i}
-                  count={song.parts.length}
-                  selected={part.id === selectedId}
-                  bilingual={bilingual}
-                  langCount={langCount}
-                  focusTarget={focusRequest?.id === part.id ? focusRequest.target : null}
-                  onFocusHandled={clearFocusRequest}
-                  onSelect={() => setSelectedId(part.id)}
-                  onLines={(lines) => updatePart(part.id, { lines }, `part:${part.id}`)}
-                  onRename={(name) => renamePart(part, name)}
-                  onMove={(delta) => movePart(part.id, delta)}
-                  onRepeat={() => repeatPart(part.id)}
-                  onCopy={() => void copyText(part)}
-                  onDelete={() => deletePart(part.id)}
-                />
-              ))}
+              {song.parts.map((part, i) => {
+                const ctx = resolvePartContext(song.parts, i);
+                return (
+                  <PartCard
+                    key={part.id}
+                    part={part}
+                    index={i}
+                    count={song.parts.length}
+                    selected={part.id === selectedId}
+                    displayName={ctx.displayName}
+                    effectiveType={ctx.effectiveType}
+                    isContinuation={ctx.isContinuation}
+                    bilingual={bilingual}
+                    songUsesPrefixed={usesPrefixed}
+                    langCount={langCount}
+                    focusTarget={focusRequest?.id === part.id ? focusRequest.target : null}
+                    onFocusHandled={clearFocusRequest}
+                    onSelect={() => setSelectedId(part.id)}
+                    onLines={(lines) => updatePart(part.id, { lines }, `part:${part.id}`)}
+                    onRename={(name) => renamePart(part, name)}
+                    onMove={(delta) => movePart(part.id, delta)}
+                    onRepeat={() => repeatPart(part.id)}
+                    onCopy={() => void copyText(part)}
+                    onDelete={() => deletePart(part.id)}
+                  />
+                );
+              })}
             </SortableContext>
           </DndContext>
 

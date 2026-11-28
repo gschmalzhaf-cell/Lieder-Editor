@@ -15,7 +15,11 @@ interface Props {
   index: number;
   count: number;
   selected: boolean;
+  displayName?: string;
+  effectiveType?: Part['type'];
+  isContinuation?: boolean;
   bilingual?: boolean;
+  songUsesPrefixed?: boolean;
   langCount?: number;
   focusTarget?: 'text' | 'name' | null;
   onFocusHandled?: () => void;
@@ -35,6 +39,7 @@ export default function PartCard(props: Props) {
     count,
     selected,
     bilingual = false,
+    songUsesPrefixed = false,
     langCount = 1,
     focusTarget,
     onFocusHandled,
@@ -81,8 +86,10 @@ export default function PartCard(props: Props) {
     [],
   );
 
-  const displayName = partDisplayName(part, index);
-  const split = bilingual ? splitPartLanguages(part, Math.max(2, langCount)) : null;
+  const displayName = props.displayName ?? partDisplayName(part, index);
+  const effectiveType = props.effectiveType ?? part.type;
+  const isContinuation = props.isContinuation ?? false;
+  const split = bilingual ? splitPartLanguages(part, langCount, songUsesPrefixed) : null;
 
   const askDelete = () => {
     if (confirmDelete) {
@@ -104,7 +111,7 @@ export default function PartCard(props: Props) {
     <article
       ref={setNodeRef}
       style={{ transform: CSS.Transform.toString(transform), transition }}
-      className={`karte karte--${part.type}${selected ? ' ausgewaehlt' : ''}${isDragging ? ' zieht' : ''}`}
+      className={`karte karte--${effectiveType}${selected ? ' ausgewaehlt' : ''}${isDragging ? ' zieht' : ''}${isContinuation ? ' karte--fortsetzung' : ''}`}
       onClick={props.onSelect}
     >
       <header className="karten-kopf">
@@ -120,7 +127,7 @@ export default function PartCard(props: Props) {
           ⠿
         </button>
         <span className="symbol" aria-hidden="true">
-          {partIcon(part.type)}
+          {partIcon(effectiveType)}
         </span>
         {renaming ? (
           <input
@@ -154,6 +161,7 @@ export default function PartCard(props: Props) {
             {displayName} <span aria-hidden="true">✏️</span>
           </button>
         )}
+        {isContinuation && <span className="abzeichen">Fortsetzung</span>}
         {part.origin === 'wiederholung' && <span className="abzeichen">Wiederholung</span>}
       </header>
 

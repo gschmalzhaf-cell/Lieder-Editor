@@ -157,6 +157,47 @@ export function partDisplayName(part: Part, index: number): string {
   return fallback[part.type];
 }
 
+export interface PartContextInfo {
+  displayName: string;
+  effectiveType: PartType;
+  isContinuation: boolean;
+}
+
+/**
+ * Ermittelt Anzeigename und Farbe einer Karte im Zusammenhang des Liedes.
+ * In SongBeamer gehören unbenannte Folien nach `---` zur vorherigen benannten
+ * Sektion (Fortsetzungsfolien, z. B. „Strophe 1 · Folie 2“).
+ */
+export function resolvePartContext(parts: Part[], index: number): PartContextInfo {
+  const part = parts[index];
+  if (!part) {
+    return { displayName: 'Teil ohne Namen', effectiveType: 'weiterer', isContinuation: false };
+  }
+  if (part.name !== null && part.name.trim() !== '') {
+    return {
+      displayName: partDisplayName(part, index),
+      effectiveType: part.type,
+      isContinuation: false,
+    };
+  }
+  for (let j = index - 1; j >= 0; j -= 1) {
+    const prev = parts[j];
+    if (prev.name !== null && prev.name.trim() !== '') {
+      const slideNum = index - j + 1;
+      return {
+        displayName: `${partDisplayName(prev, j)} · Folie ${slideNum}`,
+        effectiveType: prev.type,
+        isContinuation: true,
+      };
+    }
+  }
+  return {
+    displayName: partDisplayName(part, index),
+    effectiveType: part.type,
+    isContinuation: false,
+  };
+}
+
 /** Nächsten freien Strophennamen erzeugen („Vers 1“, „Vers 2“, …). */
 export function nextStropheName(parts: Part[]): string {
   const numbers = parts

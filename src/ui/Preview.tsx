@@ -1,5 +1,5 @@
 import { Fragment, useState } from 'react';
-import { buildPreviewLines, partDisplayName } from '../sng';
+import { buildPreviewLines, resolvePartContext } from '../sng';
 import type { Part, PreviewSpan } from '../sng';
 
 interface Props {
@@ -126,7 +126,7 @@ export default function Preview({
         <span className="folien-stand">
           {parts.length === 0
             ? 'Keine Teile'
-            : `Teil ${safeIndex + 1} von ${parts.length} · ${partDisplayName(part as Part, safeIndex)}`}
+            : `Folie ${safeIndex + 1} von ${parts.length} · ${resolvePartContext(parts, safeIndex).displayName}`}
         </span>
         <button
           type="button"

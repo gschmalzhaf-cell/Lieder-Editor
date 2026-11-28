@@ -16,17 +16,26 @@ export function hasExplicitLang2(lines: string[]): boolean {
   return lines.some((line) => LANG2_PREFIX.test(line));
 }
 
+/** Prüft, ob das Lied explizite `##2 `/`#2 `-Präfixe verwendet (z. B. ChurchTools-Export). */
+export function songUsesPrefixedStyle(song: Song): boolean {
+  return song.parts.some((part) => hasExplicitLang2(part.lines));
+}
+
 /** Prüft, ob ein Lied zweisprachig ist (über #LangCount >= 2 oder ##2/#2-Zeilen). */
 export function isSongBilingual(song: Song): boolean {
   if (song.langCount >= 2) return true;
-  return song.parts.some((part) => hasExplicitLang2(part.lines));
+  return songUsesPrefixedStyle(song);
 }
 
 /**
  * Zerlegt die Textzeilen einer Karte in Sprache 1 und Sprache 2,
  * ohne dass der Benutzer jemals `##2 ` oder `#1 ` sehen oder tippen muss.
  */
-export function splitPartLanguages(part: Part, langCount: number): SplitLanguages {
+export function splitPartLanguages(
+  part: Part,
+  langCount: number,
+  songUsesPrefixed = false,
+): SplitLanguages {
   const lines = part.lines;
   const usesPrefixed = hasExplicitLang2(lines);
 
@@ -59,40 +68,47 @@ export function splitPartLanguages(part: Part, langCount: number): SplitLanguage
     return { lang1, lang2, style: 'prefixed' };
   }
 
-  if (langCount >= 2) {
-    const lang1: string[] = [];
-    const lang2: string[] = [];
-    let nextLang: 1 | 2 = 1;
-
-    for (const raw of lines) {
-      const trimmed = raw.trim();
-      if (trimmed === '') {
-        while (lang1.length < lang2.length) lang1.push('');
-        while (lang2.length < lang1.length) lang2.push('');
-        lang1.push('');
-        lang2.push('');
-        nextLang = 1;
-        continue;
-      }
-      if (/^#H /i.test(raw) || trimmed === '--' || trimmed === '--A' || trimmed === '--a') {
-        lang1.push(raw);
-        continue;
-      }
-      if (LANG1_PREFIX.test(raw)) {
-        lang1.push(raw.replace(LANG1_PREFIX, ''));
-        nextLang = 2;
-      } else if (nextLang === 1) {
-        lang1.push(raw);
-        nextLang = 2;
-      } else {
-        lang2.push(raw);
-        nextLang = 1;
-      }
-    }
-    return { lang1, lang2, style: 'alternating' };
+  // Wenn das Lied insgesamt ##2-Präfixe nutzt, diese eine Karte aber keine ##2-Zeilen hat
+  // (z. B. ein einsprachiger Chorus 2 in einem zweisprachigen Lied), bleiben alle Zeilen
+  // vollständig in Sprache 1 und werden nicht abwechselnd zerrissen!
+  if (songUsesPrefixed || langCount < 2) {
+    return {
+      lang1: lines.map((l) => l.replace(LANG1_PREFIX, '')),
+      lang2: [],
+      style: 'prefixed',
+    };
   }
 
-  return { lang1: [...lines], lang2: [], style: 'alternating' };
+  const lang1: string[] = [];
+  const lang2: string[] = [];
+  let nextLang: 1 | 2 = 1;
+
+  for (const raw of lines) {
+    const trimmed = raw.trim();
+    if (trimmed === '') {
+      while (lang1.length < lang2.length) lang1.push('');
+      while (lang2.length < lang1.length) lang2.push('');
+      lang1.push('');
+      lang2.push('');
+      nextLang = 1;
+      continue;
+    }
+    if (/^#H /i.test(raw) || trimmed === '--' || trimmed === '--A' || trimmed === '--a') {
+      lang1.push(raw);
+      continue;
+    }
+    if (LANG1_PREFIX.test(raw)) {
+      lang1.push(raw.replace(LANG1_PREFIX, ''));
+      nextLang = 2;
+    } else if (nextLang === 1) {
+      lang1.push(raw);
+      nextLang = 2;
+    } else {
+      lang2.push(raw);
+      nextLang = 1;
+    }
+  }
+  return { lang1, lang2, style: 'alternating' };
 }
 
 /**

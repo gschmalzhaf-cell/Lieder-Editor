@@ -1086,3 +1086,33 @@ button:disabled {
   background: var(--farbe-haupt);
   color: #fff;
 }
+
+/* ---------- Hinweis mit Aktionsknopf & Fortsetzungsfolien ---------- */
+
+.hinweis--aktion {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.8rem;
+  flex-wrap: wrap;
+}
+
+.hinweis--aktion button {
+  min-height: 42px;
+  padding: 0.4rem 0.9rem;
+  border-radius: 10px;
+  border: 2px solid var(--farbe-haupt);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.karte--fortsetzung {
+  margin-left: 1rem;
+  border-left-style: dashed;
+}
+
+@media (max-width: 600px) {
+  .karte--fortsetzung {
+    margin-left: 0.45rem;
+  }
+}

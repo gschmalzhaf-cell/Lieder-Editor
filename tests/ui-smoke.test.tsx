@@ -132,4 +132,43 @@ describe('Oberfläche (Smoke-Tests)', () => {
     // Leitprinzip: ##2 darf niemals sichtbar im Textfeld erscheinen
     expect(html).not.toContain('##2');
   });
+
+  it('Editor zeigt Korrektur-Hinweis bei #LangCount=1 mit ##2 und benennt Fortsetzungsfolien klar', () => {
+    const song = createEmptySong();
+    song.header.title = 'Kirchenlied';
+    song.langCount = 1;
+    song.parts.push(
+      {
+        id: 'p1',
+        type: 'strophe',
+        name: 'Verse 1',
+        lines: ['Line 1', '##2 Zeile 1'],
+        origin: 'datei',
+      },
+      {
+        id: 'p2',
+        type: 'weiterer',
+        name: null,
+        lines: ['Line 2', '##2 Zeile 2'],
+        origin: 'datei',
+      },
+    );
+    const html = renderToString(
+      createElement(Editor, {
+        history: {
+          song,
+          commit: () => {},
+          undo: () => {},
+          redo: () => {},
+          canUndo: false,
+          canRedo: false,
+          reset: () => {},
+        },
+        onExit: () => {},
+      }),
+    );
+    expect(html).toContain('Auf 2 Sprachen korrigieren');
+    expect(html).toContain('Strophe 1 · Folie 2');
+    expect(html).toContain('Fortsetzung');
+  });
 });
