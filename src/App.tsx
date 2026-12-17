@@ -1,5 +1,5 @@
-import { useEffect, useState } from 'react';
-import { createEmptySong, parseSongBytes } from './sng';
+import { useEffect, useRef, useState } from 'react';
+import { createEmptySong, expandVerseOrderToParts, parseSongBytes } from './sng';
 import type { Song } from './sng';
 import { useSongHistory } from './state/history';
 import { clearStand, loadStandWithMeta, saveStand } from './state/storage';
@@ -10,15 +10,41 @@ import Editor from './ui/Editor';
 
 type Screen = 'restore' | 'start' | 'editor';
 
+const AUTOSAVE_DEBOUNCE_MS = 300;
+
 export default function App() {
   const [stored] = useState<StoredStand | null>(() => loadStandWithMeta());
   const [screen, setScreen] = useState<Screen>(stored ? 'restore' : 'start');
   const history = useSongHistory(stored?.song ?? createEmptySong());
+  const latestSongRef = useRef<Song>(history.song);
+  latestSongRef.current = history.song;
+  const screenRef = useRef<Screen>(screen);
+  screenRef.current = screen;
 
-  // Automatisches Abspeichern im Browser bei jeder Änderung (jeder Tastendruck)
+  // Entprelltes automatisches Abspeichern im Browser (blockiert Tippen nicht)
   useEffect(() => {
-    if (screen === 'editor') saveStand(history.song);
+    if (screen !== 'editor') return;
+    const timer = window.setTimeout(() => {
+      saveStand(latestSongRef.current);
+    }, AUTOSAVE_DEBOUNCE_MS);
+    return () => {
+      window.clearTimeout(timer);
+    };
   }, [history.song, screen]);
+
+  // Beim Verlassen der Seite offenen Entwurf zuverlässig sichern
+  useEffect(() => {
+    const flush = () => {
+      if (screenRef.current === 'editor') {
+        saveStand(latestSongRef.current);
+      }
+    };
+    window.addEventListener('beforeunload', flush);
+    return () => {
+      window.removeEventListener('beforeunload', flush);
+      flush();
+    };
+  }, []);
 
   const openNewSong = () => {
     history.reset(createEmptySong());
@@ -26,7 +52,9 @@ export default function App() {
   };
 
   const openSong = (song: Song) => {
-    history.reset(song);
+    const expandedParts = expandVerseOrderToParts(song);
+    const readySong = expandedParts === song.parts ? song : { ...song, parts: expandedParts };
+    history.reset(readySong);
     setScreen('editor');
   };
 

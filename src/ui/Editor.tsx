@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   DndContext,
   KeyboardSensor,
@@ -20,17 +20,38 @@ import { clearStand } from '../state/storage';
 import {
   WEITERE_TEILE,
   cleanSectionName,
+  deduplicateNamedPartsToPool,
+  deletePartWithPromotion,
+  deriveVerseOrderFromParts,
+  detectSongBilingualStyle,
   encodeSong,
+  findExactDuplicateNamedParts,
+  getPartLines,
+  getUniqueSnippets,
+  isReferencePart,
   isSongBilingual,
   nameForNewPart,
   nextPartId,
+  repeatPartAsReference,
+  resolvePart,
   resolvePartContext,
   sngFilename,
   songUsesPrefixedStyle,
+  syncPartsWithVerseOrder,
   validateSongDetailed,
 } from '../sng';
-import type { HeaderFields, Part, PartType, Song, ValidationIssue } from '../sng';
+import type { BilingualStyle, HeaderFields, Part, PartType, Song, ValidationIssue } from '../sng';
 import HeaderForm from './HeaderForm';
+import {
+  IconCheck,
+  IconChevronDown,
+  IconLink,
+  IconMusic,
+  IconPlus,
+  IconRedo,
+  IconSave,
+  IconUndo,
+} from './Icons';
 import PartCard from './PartCard';
 import Preview from './Preview';
 import VerseOrderBar from './VerseOrderBar';
@@ -49,6 +70,10 @@ export default function Editor({ history, onExit }: Props) {
   const [saveIssues, setSaveIssues] = useState<ValidationIssue[]>([]);
   const [savedName, setSavedName] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  // Zweisprachig-Stil pro Lied fixieren, damit während des Tippens kein Stilwechsel passiert
+  const [bilingualStyle, setBilingualStyle] = useState<BilingualStyle>(() =>
+    detectSongBilingualStyle(song),
+  );
   const pruefRef = useRef<HTMLDivElement>(null);
   const titleInputRef = useRef<HTMLInputElement>(null);
   const addBarRef = useRef<HTMLDivElement>(null);
@@ -107,12 +132,15 @@ export default function Editor({ history, onExit }: Props) {
   }, []);
 
   const langCount = song.langCount || 1;
-  const usesPrefixed = songUsesPrefixedStyle(song);
   const bilingual = langCount <= 2 && isSongBilingual(song);
+  const duplicateGroups = useMemo(() => findExactDuplicateNamedParts(song.parts), [song.parts]);
 
   const toggleBilingual = (enabled: boolean) => {
     const nextLangCount = enabled ? 2 : 1;
     if (song.langCount === nextLangCount && bilingual === enabled) return;
+    if (enabled) {
+      setBilingualStyle(songUsesPrefixedStyle(song) ? 'prefixed' : 'alternating');
+    }
     update({
       ...song,
       langCount: nextLangCount,
@@ -121,22 +149,25 @@ export default function Editor({ history, onExit }: Props) {
   };
 
   const updateVerseOrder = (verseOrder: string[]) => {
-    update({
-      ...song,
-      verseOrder,
-      headerDirty: true,
-    });
+    update(syncPartsWithVerseOrder(song, verseOrder));
   };
 
   const addPart = (type: PartType, customName?: string, askNameImmediately = false) => {
     const part: Part = {
       id: nextPartId(),
       type,
-      name: nameForNewPart(type, song.parts, customName),
+      name: nameForNewPart(type, getUniqueSnippets(song.parts), customName),
       lines: [''],
       origin: 'neu',
     };
-    update({ ...song, parts: [...song.parts, part] });
+    const nextParts = [...song.parts, part];
+    const hasRefs = nextParts.some(isReferencePart);
+    update({
+      ...song,
+      parts: nextParts,
+      verseOrder: hasRefs ? deriveVerseOrderFromParts(nextParts) : song.verseOrder,
+      headerDirty: song.headerDirty || hasRefs,
+    });
     setSelectedId(part.id);
     setFocusRequest({ id: part.id, target: askNameImmediately ? 'name' : 'text' });
   };
@@ -152,6 +183,7 @@ export default function Editor({ history, onExit }: Props) {
   };
 
   const renamePart = (part: Part, nextName: string) => {
+    if (isReferencePart(part)) return;
     const trimmed = nextName.trim();
     const currentClean = cleanSectionName(part.name).trim();
     if (trimmed === currentClean) return;
@@ -166,14 +198,21 @@ export default function Editor({ history, onExit }: Props) {
         : p,
     );
 
-    let orderChanged = false;
-    const nextOrder = song.verseOrder.map((entry) => {
-      if (currentClean && entry.trim().toLowerCase() === currentClean.toLowerCase() && trimmed) {
-        orderChanged = true;
-        return trimmed;
-      }
-      return entry;
-    });
+    const hasRefs = nextParts.some(isReferencePart);
+    let orderChanged = hasRefs;
+    const nextOrder = hasRefs
+      ? deriveVerseOrderFromParts(nextParts)
+      : song.verseOrder.map((entry) => {
+          if (
+            currentClean &&
+            entry.trim().toLowerCase() === currentClean.toLowerCase() &&
+            trimmed
+          ) {
+            orderChanged = true;
+            return trimmed;
+          }
+          return entry;
+        });
 
     update({
       ...song,
@@ -187,7 +226,14 @@ export default function Editor({ history, onExit }: Props) {
     const from = song.parts.findIndex((p) => p.id === id);
     const to = from + delta;
     if (from < 0 || to < 0 || to >= song.parts.length) return;
-    update({ ...song, parts: arrayMove(song.parts, from, to) });
+    const nextParts = arrayMove(song.parts, from, to);
+    const hasRefs = nextParts.some(isReferencePart);
+    update({
+      ...song,
+      parts: nextParts,
+      verseOrder: hasRefs ? deriveVerseOrderFromParts(nextParts) : song.verseOrder,
+      headerDirty: song.headerDirty || hasRefs,
+    });
   };
 
   const onDragEnd = (event: DragEndEvent) => {
@@ -196,33 +242,55 @@ export default function Editor({ history, onExit }: Props) {
     const from = song.parts.findIndex((p) => p.id === active.id);
     const to = song.parts.findIndex((p) => p.id === over.id);
     if (from < 0 || to < 0) return;
-    update({ ...song, parts: arrayMove(song.parts, from, to) });
+    const nextParts = arrayMove(song.parts, from, to);
+    const hasRefs = nextParts.some(isReferencePart);
+    update({
+      ...song,
+      parts: nextParts,
+      verseOrder: hasRefs ? deriveVerseOrderFromParts(nextParts) : song.verseOrder,
+      headerDirty: song.headerDirty || hasRefs,
+    });
   };
 
-  const repeatPart = (id: string) => {
-    const from = song.parts.findIndex((p) => p.id === id);
-    if (from < 0) return;
-    const src = song.parts[from];
-    const copy: Part = {
-      id: nextPartId(),
-      type: src.type,
-      name: src.name,
-      lines: [...src.lines],
-      origin: 'wiederholung',
-    };
-    const parts = [...song.parts];
-    parts.splice(from + 1, 0, copy);
-    update({ ...song, parts });
-    setSelectedId(copy.id);
+  const repeatPart = (index: number) => {
+    const { song: nextSong, newPartId } = repeatPartAsReference(song, index);
+    if (!newPartId) return;
+    update(nextSong);
+    setSelectedId(newPartId);
   };
 
-  const deletePart = (id: string) => {
-    update({ ...song, parts: song.parts.filter((p) => p.id !== id) });
-    if (selectedId === id) setSelectedId(null);
+  const deletePart = (index: number) => {
+    const target = song.parts[index];
+    if (!target) return;
+    const hadRefs = song.parts.some(isReferencePart);
+    const { parts, verseOrder, promotedId } = deletePartWithPromotion(song.parts, index);
+    update({
+      ...song,
+      parts,
+      verseOrder: hadRefs ? verseOrder : song.verseOrder,
+      headerDirty: song.headerDirty || hadRefs,
+    });
+    if (selectedId === target.id) {
+      setSelectedId(promotedId);
+    }
+  };
+
+  const jumpToOriginal = useCallback((sourcePartId: string) => {
+    setSelectedId(sourcePartId);
+    setFocusRequest({ id: sourcePartId, target: 'text' });
+  }, []);
+
+  const linkDuplicates = () => {
+    const linked = deduplicateNamedPartsToPool(song);
+    if (linked === song) return;
+    update(linked);
+    showNotice(
+      'Doppelte Teile wurden im Snippet-Pool verknüpft. Änderungen am Original gelten jetzt automatisch für alle Wiederholungen.',
+    );
   };
 
   const copyText = async (part: Part) => {
-    const text = part.lines.join('\n');
+    const text = getPartLines(song.parts, part).join('\n');
     try {
       await navigator.clipboard.writeText(text);
       showNotice(
@@ -292,20 +360,22 @@ export default function Editor({ history, onExit }: Props) {
     <div className="editor">
       <header className="kopf-leiste">
         <div className="kopf-links">
-          <h1 className="app-name">🎵 Lieder-Editor</h1>
+          <h1 className="app-name">
+            <IconMusic size={20} /> Lieder-Editor
+          </h1>
           <span className="gesichert-hinweis" aria-live="polite">
-            ✓ Im Browser gesichert
+            <IconCheck size={15} /> Im Browser gesichert
           </span>
         </div>
         <div className="kopf-aktionen">
           <button type="button" onClick={undo} disabled={!canUndo} title="Rückgängig (Strg + Z)">
-            ↩ Rückgängig
+            <IconUndo size={16} /> Rückgängig
           </button>
           <button type="button" onClick={redo} disabled={!canRedo} title="Wiederholen (Strg + Y)">
-            ↪ Wiederholen
+            <IconRedo size={16} /> Wiederholen
           </button>
           <button type="button" className="primaer" onClick={save}>
-            Als Datei speichern
+            <IconSave size={16} /> Als Datei speichern
           </button>
           <button type="button" onClick={onExit}>
             Zur Startseite
@@ -328,6 +398,19 @@ export default function Editor({ history, onExit }: Props) {
           </span>
           <button type="button" className="primaer" onClick={() => toggleBilingual(true)}>
             Auf 2 Sprachen korrigieren
+          </button>
+        </div>
+      )}
+      {duplicateGroups.length > 0 && (
+        <div className="hinweis hinweis--aktion" role="status">
+          <span>
+            <IconLink size={16} />{' '}
+            <strong>Doppelte Teile erkannt</strong> (
+            {duplicateGroups.map((g) => g.name).join(', ')}): Verknüpfe sie im Snippet-Pool, damit
+            Wiederholungen nur einmal in der Datei stehen und Änderungen automatisch überall gelten.
+          </span>
+          <button type="button" className="primaer" onClick={linkDuplicates}>
+            Doppelte Teile verknüpfen
           </button>
         </div>
       )}
@@ -395,10 +478,14 @@ export default function Editor({ history, onExit }: Props) {
             >
               {song.parts.map((part, i) => {
                 const ctx = resolvePartContext(song.parts, i);
+                const isRef = isReferencePart(part);
+                const sourcePart = isRef ? resolvePart(song.parts, part) : part;
                 return (
                   <PartCard
                     key={part.id}
                     part={part}
+                    sourcePart={sourcePart}
+                    isReference={isRef}
                     index={i}
                     count={song.parts.length}
                     selected={part.id === selectedId}
@@ -406,7 +493,8 @@ export default function Editor({ history, onExit }: Props) {
                     effectiveType={ctx.effectiveType}
                     isContinuation={ctx.isContinuation}
                     bilingual={bilingual}
-                    songUsesPrefixed={usesPrefixed}
+                    songUsesPrefixed={bilingualStyle === 'prefixed'}
+                    bilingualStyle={bilingualStyle}
                     langCount={langCount}
                     focusTarget={focusRequest?.id === part.id ? focusRequest.target : null}
                     onFocusHandled={clearFocusRequest}
@@ -414,9 +502,10 @@ export default function Editor({ history, onExit }: Props) {
                     onLines={(lines) => updatePart(part.id, { lines }, `part:${part.id}`)}
                     onRename={(name) => renamePart(part, name)}
                     onMove={(delta) => movePart(part.id, delta)}
-                    onRepeat={() => repeatPart(part.id)}
+                    onRepeat={() => repeatPart(i)}
                     onCopy={() => void copyText(part)}
-                    onDelete={() => deletePart(part.id)}
+                    onDelete={() => deletePart(i)}
+                    onJumpToOriginal={jumpToOriginal}
                   />
                 );
               })}
@@ -425,13 +514,15 @@ export default function Editor({ history, onExit }: Props) {
 
           <div className="hinzufuegen" ref={addBarRef}>
             <button type="button" className="gross primaer" onClick={() => addPart('strophe')}>
-              + Strophe hinzufügen
+              <IconPlus size={18} /> Strophe hinzufügen
             </button>
             <button type="button" className="gross primaer" onClick={() => addPart('refrain')}>
-              + Refrain hinzufügen
+              <IconPlus size={18} /> Refrain hinzufügen
             </button>
             <label className="gross weiteres">
-              <span>Weiteres Teil ▾</span>
+              <span>
+                Weiteres Teil <IconChevronDown size={16} />
+              </span>
               <select
                 value=""
                 aria-label="Weiteres Teil auswählen"

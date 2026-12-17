@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import type { RefObject } from 'react';
 import type { HeaderFields } from '../sng';
+import { IconChevronDown, IconChevronRight, IconLanguages } from './Icons';
 
 interface Props {
   header: HeaderFields;
@@ -39,7 +40,10 @@ export default function HeaderForm({
   onChange,
   titleInputRef,
 }: Props) {
+  const filledBasicCount = BASIC_FIELDS.filter((f) => header[f.key].trim() !== '').length;
   const filledExtendedCount = EXTENDED_FIELDS.filter((f) => header[f.key].trim() !== '').length;
+
+  const [showBasic, setShowBasic] = useState(filledBasicCount > 0);
   const [showExtended, setShowExtended] = useState(filledExtendedCount > 0);
 
   return (
@@ -75,7 +79,8 @@ export default function HeaderForm({
             aria-pressed={bilingual}
             onClick={() => onToggleBilingual(true)}
           >
-            Zweisprachig
+            <IconLanguages size={16} />
+            <span>Zweisprachig</span>
           </button>
         </div>
       </div>
@@ -93,35 +98,53 @@ export default function HeaderForm({
         </label>
       )}
 
-      <div className="kopfdaten-grid">
-        {BASIC_FIELDS.map((f) => (
-          <label key={f.key} className="feld">
-            <span className="feld-name">{f.label}</span>
-            <input
-              id={`lied-${f.key}`}
-              type="text"
-              value={header[f.key]}
-              placeholder={f.placeholder}
-              onChange={(e) => onChange(f.key, e.target.value)}
-            />
-          </label>
-        ))}
-      </div>
+      <div className="kopfdaten-toggles">
+        <button
+          type="button"
+          className="erweitert-toggle"
+          aria-expanded={showBasic}
+          onClick={() => setShowBasic((prev) => !prev)}
+        >
+          {showBasic ? <IconChevronDown size={16} /> : <IconChevronRight size={16} />}
+          <span>Autor, CCLI &amp; Copyright</span>
+          {filledBasicCount > 0 && (
+            <span className="erweitert-badge">{`${filledBasicCount} ausgefüllt`}</span>
+          )}
+        </button>
 
-      <div className="erweitert-bereich">
         <button
           type="button"
           className="erweitert-toggle"
           aria-expanded={showExtended}
           onClick={() => setShowExtended((prev) => !prev)}
         >
-          {showExtended ? '▾' : '▸'} Weitere Angaben (Tonart, Taktart, Tempo, Liederbuch …)
+          {showExtended ? <IconChevronDown size={16} /> : <IconChevronRight size={16} />}
+          <span>Weitere Angaben (Tonart, Taktart, Tempo, Liederbuch …)</span>
           {filledExtendedCount > 0 && (
             <span className="erweitert-badge">{`${filledExtendedCount} ausgefüllt`}</span>
           )}
         </button>
+      </div>
 
-        {showExtended && (
+      {showBasic && (
+        <div className="kopfdaten-grid">
+          {BASIC_FIELDS.map((f) => (
+            <label key={f.key} className="feld">
+              <span className="feld-name">{f.label}</span>
+              <input
+                id={`lied-${f.key}`}
+                type="text"
+                value={header[f.key]}
+                placeholder={f.placeholder}
+                onChange={(e) => onChange(f.key, e.target.value)}
+              />
+            </label>
+          ))}
+        </div>
+      )}
+
+      {showExtended && (
+        <div className="erweitert-bereich">
           <div className="kopfdaten-grid kopfdaten-grid--erweitert">
             {EXTENDED_FIELDS.map((f) => (
               <label key={f.key} className="feld">
@@ -136,8 +159,8 @@ export default function HeaderForm({
               </label>
             ))}
           </div>
-        )}
-      </div>
+        </div>
+      )}
     </section>
   );
 }

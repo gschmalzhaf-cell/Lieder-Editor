@@ -1,5 +1,6 @@
 import { formatSectionNameForFile } from './names';
 import { isKnownHeaderKey, parseHeaderKey, getHeaderValue } from './parse';
+import { deriveVerseOrderFromParts, isReferencePart } from './pool';
 import type { HeaderFields, Song } from './types';
 
 /** Kanonische Schlüssel der bearbeitbaren Kopf-Felder, in Schreibreihenfolge. */
@@ -54,7 +55,7 @@ function oneLine(value: string): string {
  * #Title zuerst, dann die weiteren bekannten Angaben, #VerseOrder, danach die
  * unbekannten Angaben in ihrer ursprünglichen Reihenfolge, sowie #LangCount und #Version.
  */
-export function buildHeaderLines(song: Song): string[] {
+export function buildHeaderLines(song: Song, effectiveVerseOrder?: string[]): string[] {
   const lines: string[] = [];
   for (const field of HEADER_ORDER) {
     const value = song.header[field];
@@ -68,8 +69,9 @@ export function buildHeaderLines(song: Song): string[] {
       lines.push(`#${key}=${oneLine(value)}`);
     }
   }
-  if (song.verseOrder.length > 0) {
-    lines.push(`#VerseOrder=${song.verseOrder.map(oneLine).join(',')}`);
+  const verseOrder = effectiveVerseOrder ?? song.verseOrder;
+  if (verseOrder.length > 0) {
+    lines.push(`#VerseOrder=${verseOrder.map(oneLine).join(',')}`);
   }
   for (const raw of song.headerRaw) {
     const kv = parseHeaderKey(raw);
@@ -83,14 +85,28 @@ export function buildHeaderLines(song: Song): string[] {
 
 /**
  * Datenmodell als SNG-Text schreiben.
- * Wurde das Lied nur gelesen und nicht am Kopf verändert, bleiben die
- * Kopfzeilen zeichengetreu erhalten (Rundlauf unverändert).
+ * Wurde das Lied nur gelesen und nicht am Kopf verändert (und enthält keine
+ * Snippet-Referenzen), bleiben die Kopfzeilen zeichengetreu erhalten (Rundlauf unverändert).
+ * Wiederholungs-Referenzen (`refPartId`) werden niemals im Body dupliziert, sondern
+ * ausschließlich über `#VerseOrder` abgebildet.
  */
 export function serializeSong(song: Song): string {
   const eol = song.lineEnding;
   const out: string[] = [];
-  out.push(...(song.headerDirty ? buildHeaderLines(song) : song.headerRaw));
+  const hasRefs = song.parts.some(isReferencePart);
+  const effectiveVerseOrder =
+    song.verseOrder.length > 0
+      ? song.verseOrder
+      : hasRefs
+        ? deriveVerseOrderFromParts(song.parts)
+        : [];
+  out.push(
+    ...(song.headerDirty || (hasRefs && song.verseOrder.length === 0)
+      ? buildHeaderLines(song, effectiveVerseOrder)
+      : song.headerRaw),
+  );
   for (const part of song.parts) {
+    if (isReferencePart(part)) continue;
     out.push('---');
     if (part.name !== null && part.name.trim() !== '') {
       // Unveränderte Dateiteile bleiben byte-identisch; neue/umbenannte Teile bekommen ggf. $$M=

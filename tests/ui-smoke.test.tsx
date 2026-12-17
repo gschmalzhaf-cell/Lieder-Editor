@@ -5,7 +5,26 @@ import App from '../src/App';
 import RestoreScreen from '../src/ui/RestoreScreen';
 import Preview from '../src/ui/Preview';
 import Editor from '../src/ui/Editor';
-import { createEmptySong } from '../src/sng';
+import {
+  createEmptySong,
+  mergePartLanguages,
+  repeatPartAsReference,
+  serializeSong,
+  splitPartLanguages,
+} from '../src/sng';
+import type { Song } from '../src/sng';
+
+function mockHistory(song: Song) {
+  return {
+    song,
+    commit: () => {},
+    undo: () => {},
+    redo: () => {},
+    canUndo: false,
+    canRedo: false,
+    reset: () => {},
+  };
+}
 
 describe('Oberfläche (Smoke-Tests)', () => {
   it('Startseite rendert ohne Fehler und zeigt beide großen Knöpfe', () => {
@@ -48,6 +67,7 @@ describe('Oberfläche (Smoke-Tests)', () => {
         onNavigate: () => {},
       }),
     );
+    expect(html).toContain('vorschau-rahmen');
     expect(html).toContain('<strong>Lobe</strong>');
     expect(html).toContain('<em>Herrn</em>');
     expect(html).not.toContain('Nur für Bediener');
@@ -66,15 +86,7 @@ describe('Oberfläche (Smoke-Tests)', () => {
     });
     const html = renderToString(
       createElement(Editor, {
-        history: {
-          song,
-          commit: () => {},
-          undo: () => {},
-          redo: () => {},
-          canUndo: false,
-          canRedo: false,
-          reset: () => {},
-        },
+        history: mockHistory(song),
         onExit: () => {},
       }),
     );
@@ -112,15 +124,7 @@ describe('Oberfläche (Smoke-Tests)', () => {
     );
     const html = renderToString(
       createElement(Editor, {
-        history: {
-          song,
-          commit: () => {},
-          undo: () => {},
-          redo: () => {},
-          canUndo: false,
-          canRedo: false,
-          reset: () => {},
-        },
+        history: mockHistory(song),
         onExit: () => {},
       }),
     );
@@ -155,20 +159,118 @@ describe('Oberfläche (Smoke-Tests)', () => {
     );
     const html = renderToString(
       createElement(Editor, {
-        history: {
-          song,
-          commit: () => {},
-          undo: () => {},
-          redo: () => {},
-          canUndo: false,
-          canRedo: false,
-          reset: () => {},
-        },
+        history: mockHistory(song),
         onExit: () => {},
       }),
     );
     expect(html).toContain('Auf 2 Sprachen korrigieren');
     expect(html).toContain('Strophe 1 · Folie 2');
     expect(html).toContain('Fortsetzung');
+  });
+
+  it('Snippet-Pool: Wiederholung ist ausgegraut, schreibgeschützt, live synchron und wird nur einmal in .sng exportiert', () => {
+    const base = createEmptySong();
+    base.header.title = 'Lobpreislied';
+    base.parts = [
+      { id: 'v1', type: 'strophe', name: 'Vers 1', lines: ['Strophe eins'], origin: 'neu' },
+      { id: 'r1', type: 'refrain', name: 'Refrain', lines: ['Halleluja, lobt den Herrn'], origin: 'neu' },
+    ];
+
+    const { song: repeated } = repeatPartAsReference(base, 1);
+    expect(repeated.parts).toHaveLength(3);
+    expect(repeated.parts[2].refPartId).toBe('r1');
+
+    const html = renderToString(
+      createElement(Editor, {
+        history: mockHistory(repeated),
+        onExit: () => {},
+      }),
+    );
+    expect(html).toContain('karte--wiederholung');
+    expect(html).toContain('karten-text--nur-lesen');
+    expect(html).toContain('Wiederholung aus Snippet-Pool – nur lesbar');
+    expect(html).toContain('Original bearbeiten');
+    expect(html).toMatch(/\breadonly\b/i);
+    expect(html).toContain('aria-readonly="true"');
+
+    // Änderung am Original-Refrain aktualisiert die Wiederholungs-Karte und Vorschau sofort live
+    const updated: Song = {
+      ...repeated,
+      parts: repeated.parts.map((p) =>
+        p.id === 'r1' ? { ...p, lines: ['Geänderter Refrain-Text'] } : p,
+      ),
+    };
+    const updatedHtml = renderToString(
+      createElement(Editor, {
+        history: mockHistory(updated),
+        onExit: () => {},
+      }),
+    );
+    const occurrences = updatedHtml.split('Geänderter Refrain-Text').length - 1;
+    expect(occurrences).toBeGreaterThanOrEqual(2);
+
+    const previewHtml = renderToString(
+      createElement(Preview, {
+        parts: updated.parts,
+        index: 2,
+        onNavigate: () => {},
+      }),
+    );
+    expect(previewHtml).toContain('Geänderter Refrain-Text');
+
+    // Export schreibt den Refrain-Text nur EINMAL in den Body und setzt #VerseOrder
+    const sng = serializeSong(updated);
+    expect(sng).toContain('#VerseOrder=Vers 1,Refrain,Refrain');
+    expect(sng.split('Geänderter Refrain-Text').length - 1).toBe(1);
+  });
+
+  it('Editor bietet Ein-Klick-Verknüpfung für doppelt vorhandene benannte Teile aus älteren Dateien', () => {
+    const song = createEmptySong();
+    song.header.title = 'Altes Lied';
+    song.parts = [
+      { id: 'r1', type: 'refrain', name: 'Refrain', lines: ['Gleicher Text'], origin: 'datei' },
+      { id: 'v1', type: 'strophe', name: 'Vers 1', lines: ['Strophe 1'], origin: 'datei' },
+      { id: 'r2', type: 'refrain', name: 'Refrain', lines: ['Gleicher Text'], origin: 'datei' },
+    ];
+    const html = renderToString(
+      createElement(Editor, {
+        history: mockHistory(song),
+        onExit: () => {},
+      }),
+    );
+    expect(html).toContain('Doppelte Teile erkannt');
+    expect(html).toContain('Doppelte Teile verknüpfen');
+  });
+
+  it('Zweisprachige Karten erhalten Leerzeilen, ungleiche Spalten und rendern Wiederholungen schreibgeschützt', () => {
+    const song = createEmptySong();
+    song.header.title = 'Bilingual Pool';
+    song.langCount = 2;
+    const mergedLines = mergePartLanguages(
+      ['Line 1', '', '', 'Line 4', ''],
+      ['', '', '', 'Zeile 4', ''],
+      'alternating',
+    );
+    song.parts = [
+      { id: 'r1', type: 'refrain', name: 'Refrain', lines: mergedLines, origin: 'neu' },
+    ];
+    const { song: withRef } = repeatPartAsReference(song, 0);
+
+    // Split behält alle Leerzeilen und die Position von Zeile 4 exakt bei
+    const split = splitPartLanguages(withRef.parts[0], 2, false, 'alternating');
+    expect(split.lang1).toEqual(['Line 1', '', '', 'Line 4', '']);
+    expect(split.lang2).toEqual(['', '', '', 'Zeile 4', '']);
+
+    const html = renderToString(
+      createElement(Editor, {
+        history: mockHistory(withRef),
+        onExit: () => {},
+      }),
+    );
+    expect(html).toContain('sprachen-gitter');
+    expect(html).toContain('karte--wiederholung');
+    expect(html).toContain('karten-text--nur-lesen');
+    expect(html).not.toContain('##1');
+    expect(html).not.toContain('##2');
   });
 });

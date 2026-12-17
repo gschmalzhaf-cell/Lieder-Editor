@@ -28,22 +28,27 @@ Oben steht der **Titel** – das ist das einzige Pflichtfeld. Daneben kannst du 
 zwischen **„Einsprachig“** und **„Zweisprachig“** umschalten (für zweisprachige Lieder erscheint
 dann auch ein Feld für den Titel in der 2. Sprache).
 
-Darunter stehen die wichtigsten freiwilligen Angaben: Autor, Melodie, CCLI/Liednummer, Copyright
-und Notizen. Über **„Weitere Angaben“** klappst du bei Bedarf alle weiteren SongBeamer-Felder auf:
-**Tonart, Taktart, Tempo (BPM), Liederbuch, Gemeinde-Nr., Originaltitel, Übersetzung, Rechte/Lizenz,
-Kategorien, Suchbegriffe und Bibelstelle**.
+Über die kompakten Aufklapp-Bereiche (**„Autor, CCLI & Copyright“** sowie **„Weitere Angaben“**)
+bleiben die Liedteile direkt im Blick; bei Bedarf klappst du dort alle weiteren SongBeamer-Felder
+auf: **Autor, Melodie, CCLI/Liednummer, Copyright, Notizen, Tonart, Taktart, Tempo (BPM),
+Liederbuch, Gemeinde-Nr., Originaltitel, Übersetzung, Rechte/Lizenz, Kategorien, Suchbegriffe und
+Bibelstelle**.
 
-### Schritt 3: Abspielreihenfolge & Liedteile
+### Schritt 3: Abspielreihenfolge & Liedteile (Snippet-Pool)
 
 ![Karten mit Strophe und Refrain](docs/schritt-3-teile.svg)
 
-- **Abspielreihenfolge (optional, per Drag’n’Drop):** Über den Karten kannst du festlegen, in
+- **Abspielreihenfolge & Snippet-Pool (per Drag’n’Drop):** Über den Karten kannst du festlegen, in
   welcher Reihenfolge die Teile im Gottesdienst gespielt werden (z. B. *Intro → Chor → Vers 1 →
-  Pre-Refrain → Refrain → Chor → Vers 2 …*). So kannst du den Refrain mehrfach abspielen, ohne den
-  Text doppelt zu schreiben – einfach Bausteine anklicken und mit der Maus oder dem Finger ziehen.
-- **Liedteile als Karten:** Jeder Liedteil ist eine Karte mit Sinnbild, Farbe und Namen. Bei
-  **zweisprachigen Liedern** hat jede Karte automatisch zwei getrennte Textfelder nebeneinander
-  (**Sprache 1** und **Sprache 2**), ohne dass du jemals Steuerzeichen eintippen musst.
+  Pre-Refrain → Refrain → Chor → Vers 2 …*). Jeder einzigartige Liedteil existiert im Hintergrund
+  genau **einmal** im Snippet-Pool und wird beim Speichern auch nur einmal in die `.sng`-Datei
+  geschrieben – die Wiederholungen laufen sauber über `#VerseOrder`. So kann niemand versehentlich
+  einzelne Wiederholungen in der Textdatei auseinandereditieren.
+- **Liedteile als Karten:** Jeder Liedteil ist eine übersichtliche Karte in modernisierter Oberfläche
+  mit klarer Farbcodierung, SVG-Symbolen und Namen. Bei **zweisprachigen Liedern** hat jede Karte
+  automatisch zwei getrennte Textfelder nebeneinander (**Sprache 1** und **Sprache 2**), mit
+  cursor-stabiler Eingabe, erhaltenen Leerzeilen und sauberer Zeilen-Ausrichtung – ganz ohne
+  Steuerzeichen eintippen zu müssen.
 
 Unter der Liste liegen drei große Knöpfe:
 
@@ -52,27 +57,34 @@ Unter der Liste liegen drei große Knöpfe:
 - **„Weiteres Teil ▾“** – öffnet ein Menü mit Bridge, Pre-Refrain, Pre-Bridge, Intro, Schluss,
   Zwischenspiel, Instrumental, Chor, gesprochenem Text, Antwort, Solo und weiteren Teilen
 
-In jede Karte schreibst du den Text direkt hinein. **Mehrere Zeilen** sind möglich; eine
+In jede Original-Karte schreibst du den Text direkt hinein. **Mehrere Zeilen** sind möglich; eine
 **leere Zeile** macht später Abstand auf der Folie.
 
 An jeder Karte kannst du:
 
-- **umbenennen** (auf den Namen klicken – die Abspielreihenfolge aktualisiert sich automatisch mit),
-- **verschieben** – am Laptop mit der Maus am Griff-Symbol (⠿) ziehen, am Tablet **lange auf das
+- **umbenennen** (auf den Namen klicken – die Abspielreihenfolge und alle Wiederholungen
+  aktualisieren sich automatisch mit),
+- **verschieben** – am Laptop mit der Maus am Griff-Symbol ziehen, am Tablet **lange auf das
   Griff-Symbol drücken** und dann ziehen; alternativ die Knöpfe „Nach oben“ / „Nach unten“,
-- **wiederholen** („Teil wiederholen“ legt eine zweite, unabhängige Karte mit demselben Namen
-  an – beim Speichern wird sie als eigener Abschnitt ausgeschrieben),
-- **löschen** – erst ein Klick, dann erscheint „Wirklich löschen?“ zum zweiten Klick,
+- **wiederholen** („Teil wiederholen“ fügt eine **ausgegraute, schreibgeschützte**
+  Wiederholungs-Karte ein, die live aus dem Snippet-Pool gespeist wird; Änderungen am Original
+  aktualisieren sofort alle Wiederholungen, und über **„Original bearbeiten“** springst du direkt
+  zur Vorlage. Bei älteren `.sng`-Dateien mit doppelt ausgeschriebenen Teilen bietet der Editor per
+  Ein-Klick-Hinweis an, identische Duplikate sauber zu verknüpfen),
+- **löschen** – erst ein Klick, dann erscheint „Wirklich löschen?“ zum zweiten Klick (beim Löschen
+  einer Wiederholung bleibt das Original erhalten; wird ein Original gelöscht, übernimmt automatisch
+  die erste verbleibende Wiederholung),
 - **Text übernehmen** – kopiert den Text der Karte in die Zwischenablage.
 
 ### Schritt 4: Vorschau
 
 ![Vorschau der Folie neben den Karten](docs/schritt-4-vorschau.svg)
 
-Rechts (auf dem Tablet darunter) siehst du die **Folie im Hochformat**, so wie die Gemeinde sie
-später sieht: große Schrift, alles mittig. Bei zweisprachigen Liedern kannst du oben in der
-Vorschau zwischen **Beide / 1 / 2** umschalten. Lange Folien werden automatisch passend verkleinert;
-ab 9 Zeilen erscheint ein kurzer Lesbarkeitstipp.
+Rechts (auf dem Tablet darunter) siehst du die **Folie im Beamer-Rahmen**, so wie die Gemeinde sie
+später sieht: große Schrift, alles mittig – auch für alle Wiederholungen in der eingestellten
+Reihenfolge. Bei zweisprachigen Liedern kannst du oben in der Vorschau zwischen **Beide / 1 / 2**
+umschalten. Lange Folien werden automatisch passend verkleinert; ab 9 Zeilen erscheint ein kurzer
+Lesbarkeitstipp.
 
 ### Schritt 5: Speichern
 
@@ -109,9 +121,9 @@ du musst nichts waagerecht verschieben.
 
 ## Auf GitHub Pages veröffentlichen
 
-Die Datei `.github/workflows/pages.yml` baut bei jedem Einliefern (Push auf den Zweig `main`)
-die Anwendung, führt die Unit-Tests aus und veröffentlicht das Ergebnis automatisch auf
-**GitHub Pages**.
+Die Datei `.github/workflows/pages.yml` baut bei jedem Einliefern (Push auf `main`) sowie bei
+Pull Requests auf `main` die Anwendung und führt alle Unit-Tests aus. Bei Pushes auf `main`
+(oder manuellem Start) wird das Ergebnis automatisch auf **GitHub Pages** veröffentlicht.
 
 **Einrichtung im GitHub-Repository (einmalig):**
 
@@ -193,9 +205,11 @@ Wo die Formatbeschreibung Spielraum ließ, wurde der einfachste Fall gewählt:
   oder ein umbenanntes Teil wie „Kinderchor“) erhalten beim Schreiben automatisch das
   SongBeamer-Präfix `$$M=`, damit SongBeamer sie sicher als Foliennamen erkennt und nicht als
   Liedtext projiziert. In der Oberfläche ist `$$M=` niemals sichtbar.
-- **Namen bleiben erhalten:** Beim Lesen übernommene Namen (z. B. „Strophe 1“, „Chorus“) werden
-  1:1 wieder ausgegeben. Neu angelegte Strophen heißen automatisch „Vers 1“, „Vers 2“, …; beim
-  „Teil wiederholen“ wird der Name mitgeführt (zweiter Abschnitt mit gleichem Namen).
+- **Namen bleiben erhalten & Snippet-Pool:** Beim Lesen übernommene Namen (z. B. „Strophe 1“,
+  „Chorus“) werden 1:1 wieder ausgegeben. Neu angelegte Strophen heißen automatisch „Vers 1“,
+  „Vers 2“, …; beim **„Teil wiederholen“** wird kein doppelter Textblock mehr in die `.sng`-Datei
+  geschrieben, sondern eine schreibgeschützte Referenz auf das Original-Snippet erzeugt und die
+  Abspielreihenfolge in `#VerseOrder` abgelegt.
 - **Kopfdaten-Schlüssel:** Titel → `#Title`, Autor → `#Author`, Melodie → `#Melody`,
   Liednummer → `#CCLI` (bei reinen Zahlen) bzw. `#Songbook` (bei Angaben mit Buchstaben wie
   „EG 331“; beim Lesen werden `#CCLI`, `#SongNumber`, `#Songbook` und `#ChurchSongID` erkannt),
@@ -215,9 +229,11 @@ Wo die Formatbeschreibung Spielraum ließ, wurde der einfachste Fall gewählt:
   bleiben im Textfeld unverändert erhalten und werden 1:1 ausgegeben. In der **Vorschau**
   werden sie so dargestellt, wie SongBeamer sie projiziert (`#H `-Kommentare ausgeblendet,
   Fett/Kursiv/Unterstrichen gerendert, `--` als Trennlinie).
-- **Mehrsprachige Dateien** (`#LangCount` > 1) werden vollständig übernommen und unverändert
-  wieder ausgegeben; der Editor weist mit einem Hinweis darauf hin und färbt in der Vorschau
-  die zweite Sprache dezent ab.
+- **Mehrsprachige Dateien:** Zweisprachige Lieder (`#LangCount=2` im Wechsel-Stil sowie
+  `##2`-Präfix-Stil, z. B. aus ChurchTools) werden nebeneinander in zwei getrennten,
+  cursor-stabilen Spalten bearbeitet – inkl. führender, mehrfacher und abschließender Leerzeilen
+  sowie sauberer Zeilen-Ausrichtung ohne ungewollten Stilwechsel während des Tippens. Dateien mit
+  mehr als 2 Sprachen werden vollständig übernommen und unverändert wieder ausgegeben.
 - **„Übernehmen“** bedeutet: Der Text einer Karte wird in die Zwischenablage kopiert, um ihn in
   eine andere Karte einzufügen.
 
@@ -238,12 +254,15 @@ src/sng/              Lesen und Schreiben der .sng-Dateien (reine Logik, ohne UI
   decode.ts           Zeichensatz-Erkennung (UTF-8, UTF-16, Windows-1252)
   parse.ts            Leser: Datei -> Datenmodell
   serialize.ts        Schreiber: Datenmodell -> Datei
+  pool.ts             Snippet-Pool, Wiederholungs-Referenzen & #VerseOrder-Sync
+  bilingual.ts        Zweisprachige Aufteilung & Zusammenführung (Wechsel & ##2)
   names.ts            Teilnamen (deutsch/englisch) erkennen und erzeugen
+  preview.ts          Folien-Vorschau (Steuerzeichen & Inline-Formatierung)
   validate.ts         Klartext-Prüfung vor dem Speichern
   filename.ts         Dateiname aus dem Titel
-src/ui/               Oberfläche (Startseite, Editor, Karten, Vorschau)
+src/ui/               Oberfläche (Startseite, Editor, Karten, Vorschau, SVG-Icons)
 src/state/            Rückgängig-Verlauf und automatisches Speichern im Browser
-tests/                Unit-Tests
+tests/                Unit-Tests (SNG-Rundläufe, Snippet-Pool, Zweisprachigkeit, UI)
 tests/fixtures/       Prüfdateien (Beispiele und echte Lieder)
 tools/make-fixtures.mjs  Erzeugt die kodierten Prüfdateien
 .github/workflows/    GitHub-Actions-Ablauf (Bauen, Tests, Pages)

@@ -1,4 +1,5 @@
 import { cleanSectionName, partDisplayName } from './names';
+import { getUniqueSnippets, isReferencePart } from './pool';
 import type { Part, PartType, Song } from './types';
 
 export interface ValidationIssue {
@@ -30,7 +31,7 @@ export function validateSongDetailed(song: Song): ValidationIssue[] {
       target: 'title',
     });
   }
-  if (song.parts.length === 0) {
+  if (song.parts.length === 0 || getUniqueSnippets(song.parts).length === 0) {
     issues.push({
       message: 'Das Lied hat noch keine Teile. Füge eine Strophe hinzu.',
       target: 'parts',
@@ -38,6 +39,8 @@ export function validateSongDetailed(song: Song): ValidationIssue[] {
     return issues;
   }
   song.parts.forEach((part: Part, index: number) => {
+    // Wiederholungs-Referenzen teilen sich den Text mit dem Original und werden dort geprüft
+    if (isReferencePart(part)) return;
     const clean = cleanSectionName(part.name);
     const label =
       part.type === 'weiterer' && clean ? `Teil „${clean}“` : partDisplayName(part, index);

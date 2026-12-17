@@ -29,8 +29,32 @@ export function loadStandWithMeta(): StoredStand | null {
     if (!song || typeof song !== 'object' || !song.header || !Array.isArray(song.parts)) {
       return null;
     }
+    const canonicalIds = new Set(
+      song.parts
+        .filter((p) => p && typeof p.id === 'string' && !p.refPartId)
+        .map((p) => p.id),
+    );
+    const normalizedParts = song.parts
+      .filter((p) => {
+        if (!p || typeof p.id !== 'string') return false;
+        if (typeof p.refPartId === 'string' && p.refPartId !== '') {
+          return canonicalIds.has(p.refPartId);
+        }
+        return true;
+      })
+      .map((p) => {
+        if (typeof p.refPartId === 'string' && p.refPartId !== '') {
+          return { ...p, lines: [] as string[], origin: 'wiederholung' as const };
+        }
+        const { refPartId: _ignored, ...rest } = p;
+        return {
+          ...rest,
+          lines: Array.isArray(p.lines) ? p.lines : [''],
+        };
+      });
     const normalized: Song = {
       ...song,
+      parts: normalizedParts,
       header: { ...emptyHeader(), ...song.header },
       langCount: typeof song.langCount === 'number' && song.langCount >= 1 ? song.langCount : 1,
       verseOrder: Array.isArray(song.verseOrder) ? song.verseOrder : [],

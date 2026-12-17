@@ -3,6 +3,8 @@ name: Bauen, prüfen und auf GitHub Pages veröffentlichen
 on:
   push:
     branches: [main]
+  pull_request:
+    branches: [main]
   workflow_dispatch:
 
 permissions:
@@ -11,7 +13,7 @@ permissions:
   id-token: write
 
 concurrency:
-  group: pages
+  group: ${{ github.event_name == 'pull_request' && format('pr-{0}', github.ref) || 'pages' }}
   cancel-in-progress: true
 
 jobs:
@@ -37,14 +39,17 @@ jobs:
         run: npm run build
 
       - name: GitHub Pages konfigurieren
+        if: github.event_name != 'pull_request'
         uses: actions/configure-pages@v5
 
       - name: Pages-Artefakt hochladen
+        if: github.event_name != 'pull_request'
         uses: actions/upload-pages-artifact@v3
         with:
           path: dist
 
   deploy:
+    if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
     needs: build
     runs-on: ubuntu-latest
     environment:

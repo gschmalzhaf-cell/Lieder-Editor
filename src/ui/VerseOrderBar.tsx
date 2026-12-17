@@ -17,8 +17,9 @@ import {
   useSortable,
 } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
-import { cleanSectionName, partDisplayName, partIcon } from '../sng';
+import { cleanSectionName, getUniqueSnippets, partDisplayName, partIcon } from '../sng';
 import type { Part } from '../sng';
+import { IconGrip, IconPlus, IconShuffle } from './Icons';
 
 interface Props {
   parts: Part[];
@@ -57,7 +58,7 @@ function OrderChip({ id, label, matchedPart, matchedIndex, onSelect, onRemove }:
         {...attributes}
         {...listeners}
       >
-        ⠿
+        <IconGrip size={15} />
       </button>
       <button
         type="button"
@@ -95,10 +96,10 @@ export default function VerseOrderBar({ parts, verseOrder, onChange, onSelectPar
     useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
   );
 
-  // Zuordnung Name (kleingeschrieben) -> erster passender Teil
+  // Zuordnung Name (kleingeschrieben) -> erster passender Original-Snippet-Teil
   const partLookup = useMemo(() => {
     const map = new Map<string, { part: Part; index: number }>();
-    parts.forEach((part, index) => {
+    getUniqueSnippets(parts).forEach((part, index) => {
       if (!part.name) return;
       const rawKey = part.name.trim().toLowerCase();
       const cleanKey = cleanSectionName(part.name).trim().toLowerCase();
@@ -108,11 +109,11 @@ export default function VerseOrderBar({ parts, verseOrder, onChange, onSelectPar
     return map;
   }, [parts]);
 
-  // Eindeutige benannte Teile als Schnell-Knöpfe zum Hinzufügen
+  // Eindeutige benannte Original-Snippets als Schnell-Knöpfe zum Hinzufügen
   const uniqueNamedParts = useMemo(() => {
     const seen = new Set<string>();
     const list: { rawName: string; part: Part; index: number }[] = [];
-    parts.forEach((part, index) => {
+    getUniqueSnippets(parts).forEach((part, index) => {
       if (!part.name || part.name.trim() === '') return;
       const clean = cleanSectionName(part.name).trim();
       const key = clean.toLowerCase();
@@ -135,7 +136,7 @@ export default function VerseOrderBar({ parts, verseOrder, onChange, onSelectPar
   };
 
   const fillFromParts = () => {
-    const allNames = parts
+    const allNames = getUniqueSnippets(parts)
       .map((p) => (p.name ? cleanSectionName(p.name).trim() : ''))
       .filter((n) => n !== '');
     onChange(allNames);
@@ -149,7 +150,8 @@ export default function VerseOrderBar({ parts, verseOrder, onChange, onSelectPar
           className="reihenfolge-oeffnen"
           onClick={() => setExpanded(true)}
         >
-          🔀 Abspielreihenfolge festlegen (optional – z. B. Refrain mehrfach abspielen)
+          <IconShuffle size={16} /> Abspielreihenfolge festlegen (optional – z. B. Refrain mehrfach
+          abspielen)
         </button>
       </section>
     );
@@ -159,10 +161,12 @@ export default function VerseOrderBar({ parts, verseOrder, onChange, onSelectPar
     <section className="reihenfolge" aria-label="Abspielreihenfolge">
       <div className="reihenfolge-kopf">
         <div>
-          <h2>🔀 Abspielreihenfolge</h2>
+          <h2>
+            <IconShuffle size={18} /> Abspielreihenfolge
+          </h2>
           <p className="reihenfolge-text">
-            Ziehe die Bausteine in die gewünschte Reihenfolge. So kannst du z. B. den Refrain
-            mehrfach abspielen, ohne den Text doppelt zu schreiben.
+            Ziehe die Bausteine in die gewünschte Reihenfolge. Wiederholungen werden automatisch aus
+            dem Snippet-Pool gespeist und nur einmal in der Datei gespeichert.
           </p>
         </div>
         <div className="reihenfolge-aktionen">
@@ -236,7 +240,7 @@ export default function VerseOrderBar({ parts, verseOrder, onChange, onSelectPar
               className="reihenfolge-add-btn"
               onClick={() => onChange([...verseOrder, rawName])}
             >
-              + {partDisplayName(part, index)}
+              <IconPlus size={14} /> {partDisplayName(part, index)}
             </button>
           ))}
         </div>

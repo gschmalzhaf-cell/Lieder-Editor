@@ -7,3 +7,4 @@ export * from './validate';
 export * from './filename';
 export * from './preview';
 export * from './bilingual';
+export * from './pool';

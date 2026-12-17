@@ -1,6 +1,7 @@
 import { Fragment, useState } from 'react';
-import { buildPreviewLines, resolvePartContext } from '../sng';
+import { buildPreviewLines, getPartLines, resolvePartContext } from '../sng';
 import type { Part, PreviewSpan } from '../sng';
+import { IconPresentation } from './Icons';
 
 interface Props {
   parts: Part[];
@@ -30,7 +31,8 @@ export default function Preview({
   const [langFilter, setLangFilter] = useState<LangFilter>('all');
   const part = parts.length > 0 ? parts[Math.min(index, parts.length - 1)] : null;
   const safeIndex = parts.length > 0 ? Math.min(index, parts.length - 1) : 0;
-  const allPreviewLines = part ? buildPreviewLines(part.lines, langCount) : [];
+  const effectiveLines = part ? getPartLines(parts, part) : [];
+  const allPreviewLines = part ? buildPreviewLines(effectiveLines, langCount) : [];
   const previewLines =
     bilingual && langFilter !== 'all'
       ? allPreviewLines.filter(
@@ -49,7 +51,9 @@ export default function Preview({
   return (
     <aside className="vorschau" aria-label="Vorschau der Folie">
       <div className="vorschau-kopf">
-        <h2 className="vorschau-titel">Vorschau</h2>
+        <h2 className="vorschau-titel">
+          <IconPresentation size={18} /> Vorschau
+        </h2>
         {bilingual && (
           <div className="vorschau-sprachen" role="group" aria-label="Sprachen in der Vorschau">
             <button
@@ -76,38 +80,40 @@ export default function Preview({
           </div>
         )}
       </div>
-      <div className={`folie${sizeClass}`} aria-live="polite">
-        {part ? (
-          previewLines.length > 0 ? (
-            previewLines.map((line, i) => {
-              if (line.kind === 'blank') {
+      <div className="vorschau-rahmen">
+        <div className={`folie${sizeClass}`} aria-live="polite">
+          {part ? (
+            previewLines.length > 0 ? (
+              previewLines.map((line, i) => {
+                if (line.kind === 'blank') {
+                  return (
+                    <p key={i} className="leer" aria-hidden="true">
+                      {'\u00A0'}
+                    </p>
+                  );
+                }
+                if (line.kind === 'break') {
+                  return <hr key={i} className="folie-umbruch" aria-label="Folienumbruch" />;
+                }
+                const classes = [
+                  line.subtitle ? 'folie-untertitel' : '',
+                  line.lang >= 2 ? 'folie-sprache-2' : '',
+                ]
+                  .filter(Boolean)
+                  .join(' ');
                 return (
-                  <p key={i} className="leer" aria-hidden="true">
-                    {'\u00A0'}
+                  <p key={i} className={classes || undefined}>
+                    {line.spans.map((span, sIdx) => renderSpan(span, sIdx))}
                   </p>
                 );
-              }
-              if (line.kind === 'break') {
-                return <hr key={i} className="folie-umbruch" aria-label="Folienumbruch" />;
-              }
-              const classes = [
-                line.subtitle ? 'folie-untertitel' : '',
-                line.lang >= 2 ? 'folie-sprache-2' : '',
-              ]
-                .filter(Boolean)
-                .join(' ');
-              return (
-                <p key={i} className={classes || undefined}>
-                  {line.spans.map((span, sIdx) => renderSpan(span, sIdx))}
-                </p>
-              );
-            })
+              })
+            ) : (
+              <p className="folie-platzhalter">Schreibe links Text in diese Karte …</p>
+            )
           ) : (
-            <p className="folie-platzhalter">Schreibe links Text in diese Karte …</p>
-          )
-        ) : (
-          <p className="folie-platzhalter">Noch keine Teile vorhanden.</p>
-        )}
+            <p className="folie-platzhalter">Noch keine Teile vorhanden.</p>
+          )}
+        </div>
       </div>
       {textLineCount > 8 && (
         <p className="vorschau-tipp">

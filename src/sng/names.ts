@@ -173,6 +173,24 @@ export function resolvePartContext(parts: Part[], index: number): PartContextInf
   if (!part) {
     return { displayName: 'Teil ohne Namen', effectiveType: 'weiterer', isContinuation: false };
   }
+  // Wiederholungs-Referenz: Anzeigename und Typ immer live vom Original-Snippet beziehen
+  if (part.refPartId) {
+    const visited = new Set<string>([part.id]);
+    let source = part;
+    let sourceIdx = index;
+    while (source.refPartId && !visited.has(source.refPartId)) {
+      const nextIdx = parts.findIndex((p) => p.id === source.refPartId);
+      if (nextIdx < 0) break;
+      visited.add(source.refPartId);
+      source = parts[nextIdx];
+      sourceIdx = nextIdx;
+    }
+    return {
+      displayName: partDisplayName(source, sourceIdx),
+      effectiveType: source.type,
+      isContinuation: false,
+    };
+  }
   if (part.name !== null && part.name.trim() !== '') {
     return {
       displayName: partDisplayName(part, index),
@@ -180,10 +198,12 @@ export function resolvePartContext(parts: Part[], index: number): PartContextInf
       isContinuation: false,
     };
   }
+  let slideNum = 1;
   for (let j = index - 1; j >= 0; j -= 1) {
     const prev = parts[j];
+    if (prev.refPartId) continue;
+    slideNum += 1;
     if (prev.name !== null && prev.name.trim() !== '') {
-      const slideNum = index - j + 1;
       return {
         displayName: `${partDisplayName(prev, j)} · Folie ${slideNum}`,
         effectiveType: prev.type,
@@ -201,7 +221,7 @@ export function resolvePartContext(parts: Part[], index: number): PartContextInf
 /** Nächsten freien Strophennamen erzeugen („Vers 1“, „Vers 2“, …). */
 export function nextStropheName(parts: Part[]): string {
   const numbers = parts
-    .filter((p) => p.type === 'strophe')
+    .filter((p) => !p.refPartId && p.type === 'strophe')
     .map((p) => {
       const m = /(\d+)\s*$/.exec(p.name ?? '');
       return m ? Number(m[1]) : null;
@@ -213,7 +233,7 @@ export function nextStropheName(parts: Part[]): string {
 
 /** Nächsten Refrain-Namen erzeugen („Refrain“, „Refrain 2“, …). */
 export function nextRefrainName(parts: Part[]): string {
-  const count = parts.filter((p) => p.type === 'refrain').length;
+  const count = parts.filter((p) => !p.refPartId && p.type === 'refrain').length;
   return count === 0 ? 'Refrain' : `Refrain ${count + 1}`;
 }
 
@@ -231,12 +251,13 @@ export function nameForNewPart(
   parts: Part[],
   customName?: string,
 ): string {
+  const canonical = parts.filter((p) => !p.refPartId);
   let base: string;
-  if (type === 'strophe') base = nextStropheName(parts);
-  else if (type === 'refrain') base = nextRefrainName(parts);
+  if (type === 'strophe') base = nextStropheName(canonical);
+  else if (type === 'refrain') base = nextRefrainName(canonical);
   else base = customName?.trim() || BASE_NAMES[type];
 
-  const existing = new Set(parts.map((p) => (p.name ?? '').toLowerCase()));
+  const existing = new Set(canonical.map((p) => cleanSectionName(p.name).trim().toLowerCase()));
   if (!existing.has(base.toLowerCase())) return base;
   let n = 2;
   while (existing.has(`${base} ${n}`.toLowerCase())) n += 1;

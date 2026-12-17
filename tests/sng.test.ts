@@ -7,10 +7,18 @@ import {
   cleanSectionName,
   createEmptySong,
   decodeBytes,
+  deduplicateNamedPartsToPool,
+  deletePartWithPromotion,
+  deriveVerseOrderFromParts,
   encodeSong,
+  expandVerseOrderToParts,
+  findExactDuplicateNamedParts,
   formatSectionNameForFile,
   getHeaderValue,
+  getPartLines,
+  getUniqueSnippets,
   isNativeSongBeamerMarker,
+  isReferencePart,
   isSongBilingual,
   mergePartLanguages,
   nameForNewPart,
@@ -18,10 +26,13 @@ import {
   parseSectionName,
   parseSongBytes,
   partDisplayName,
+  repeatPartAsReference,
+  resolvePart,
   resolvePartContext,
   serializeSong,
   sngFilename,
   splitPartLanguages,
+  syncPartsWithVerseOrder,
   validateSong,
   validateSongDetailed,
 } from '../src/sng';
@@ -473,5 +484,193 @@ describe('Folien-Vorschau (SongBeamer-Steuerzeichen)', () => {
     const multi = buildPreviewLines(['Zeile Deutsch', 'Line English'], 2);
     expect(multi[0]).toMatchObject({ kind: 'text', lang: 1 });
     expect(multi[1]).toMatchObject({ kind: 'text', lang: 2 });
+  });
+});
+
+describe('Snippet-Pool & Wiederholungen', () => {
+  function sampleSong(): Song {
+    const song = createEmptySong();
+    song.header.title = 'Loblied';
+    song.parts = [
+      { id: 'v1', type: 'strophe', name: 'Vers 1', lines: ['Erste Strophe'], origin: 'neu' },
+      { id: 'r1', type: 'refrain', name: 'Refrain', lines: ['Halleluja', 'Lobet den Herrn'], origin: 'neu' },
+      { id: 'v2', type: 'strophe', name: 'Vers 2', lines: ['Zweite Strophe'], origin: 'neu' },
+    ];
+    return song;
+  }
+
+  it('wiederholt Refrain als Referenz ohne Body-Duplizierung und schreibt #VerseOrder', () => {
+    const base = sampleSong();
+    const { song: repeated, newPartId } = repeatPartAsReference(base, 1);
+    expect(newPartId).toBeTruthy();
+    // Referenz hinter Vers 2 verschieben: [Vers 1, Refrain, Vers 2, Refrain(ref)]
+    const [v1, r1, r1Ref, v2] = repeated.parts;
+    expect(isReferencePart(r1Ref)).toBe(true);
+    expect(r1Ref.refPartId).toBe('r1');
+    expect(r1Ref.lines).toEqual([]);
+    const arranged: Song = {
+      ...repeated,
+      parts: [v1, r1, v2, r1Ref],
+      verseOrder: deriveVerseOrderFromParts([v1, r1, v2, r1Ref]),
+    };
+
+    // Validierung darf die leere lines-Liste der Referenz nicht bemängeln
+    expect(validateSong(arranged)).toEqual([]);
+    // Eindeutige Snippets enthalten nur die 3 Originale
+    expect(getUniqueSnippets(arranged.parts).map((p) => p.id)).toEqual(['v1', 'r1', 'v2']);
+    // Nächster neuer Refrain heißt „Refrain 2“ (nicht „Refrain 3“)
+    expect(nameForNewPart('refrain', arranged.parts)).toBe('Refrain 2');
+
+    // Serialisierung: Refrain-Text steht GENAU EINMAL im Body, #VerseOrder enthält beide Vorkommen
+    const text = serializeSong(arranged);
+    expect(text).toContain('#VerseOrder=Vers 1,Refrain,Vers 2,Refrain');
+    expect(text.match(/Halleluja/g)).toHaveLength(1);
+    expect(text.match(/^---$/gm)).toHaveLength(3);
+  });
+
+  it('Änderung am Original-Snippet aktualisiert alle Referenzen live', () => {
+    const { song } = repeatPartAsReference(sampleSong(), 1);
+    const refPart = song.parts[2];
+    expect(getPartLines(song.parts, refPart)).toEqual(['Halleluja', 'Lobet den Herrn']);
+
+    // Original-Text und -Name bearbeiten
+    const editedParts = song.parts.map((p) =>
+      p.id === 'r1' ? { ...p, name: 'Refrain 1', lines: ['Neuer Refraintext'] } : p,
+    );
+    expect(getPartLines(editedParts, editedParts[2])).toEqual(['Neuer Refraintext']);
+    expect(resolvePart(editedParts, editedParts[2]).id).toBe('r1');
+    expect(resolvePartContext(editedParts, 2).displayName).toBe('Refrain 1');
+  });
+
+  it('Löschen des Originals befördert die erste Referenz zum neuen Original und hängt übrige Referenzen um', () => {
+    const step1 = repeatPartAsReference(sampleSong(), 1).song;
+    const step2 = repeatPartAsReference(step1, 2).song; // 2 Referenzen auf r1 (keine Ref-auf-Ref-Kette!)
+    expect(step2.parts[2].refPartId).toBe('r1');
+    expect(step2.parts[3].refPartId).toBe('r1');
+
+    // Original r1 (Index 1) löschen
+    const { parts: afterDelete, verseOrder, promotedId } = deletePartWithPromotion(step2.parts, 1);
+    expect(promotedId).toBe(step2.parts[2].id);
+    const promoted = afterDelete.find((p) => p.id === promotedId)!;
+    expect(isReferencePart(promoted)).toBe(false);
+    expect(promoted.lines).toEqual(['Halleluja', 'Lobet den Herrn']);
+    expect(promoted.name).toBe('Refrain');
+
+    // Zweite Referenz zeigt nun auf das neue Original
+    const remainingRef = afterDelete.find((p) => p.id === step2.parts[3].id)!;
+    expect(remainingRef.refPartId).toBe(promotedId);
+    expect(getPartLines(afterDelete, remainingRef)).toEqual(['Halleluja', 'Lobet den Herrn']);
+    expect(verseOrder).toEqual(['Vers 1', 'Refrain', 'Refrain', 'Vers 2']);
+
+    // Letzte Referenz löschen -> keine Referenzen mehr -> verseOrder leer
+    const refIdx = afterDelete.findIndex((p) => p.id === remainingRef.id);
+    const afterRefDelete = deletePartWithPromotion(afterDelete, refIdx);
+    expect(afterRefDelete.parts.some(isReferencePart)).toBe(false);
+    expect(afterRefDelete.verseOrder).toEqual([]);
+  });
+
+  it('Wiederholung vor das Original verschieben bleibt konsistent und serialisiert ohne Duplikat', () => {
+    const { song } = repeatPartAsReference(sampleSong(), 1);
+    const [v1, r1, r1Ref, v2] = song.parts;
+    // Refrain-Referenz ganz an den Anfang schieben
+    const reordered: Song = {
+      ...song,
+      parts: [r1Ref, v1, r1, v2],
+      verseOrder: [], // serializeSong soll #VerseOrder automatisch ableiten
+    };
+    expect(getPartLines(reordered.parts, reordered.parts[0])).toEqual([
+      'Halleluja',
+      'Lobet den Herrn',
+    ]);
+    const text = serializeSong(reordered);
+    expect(text).toContain('#VerseOrder=Refrain,Vers 1,Refrain,Vers 2');
+    expect(text.match(/Halleluja/g)).toHaveLength(1);
+    expect(text.match(/^---$/gm)).toHaveLength(3);
+  });
+
+  it('Fortsetzungsfolien (unbenanntes ---) und unbenannte Einzelteile werden sauber behandelt', () => {
+    const song = createEmptySong();
+    song.header.title = 'Mit Fortsetzung';
+    song.parts = [
+      { id: 'v1', type: 'strophe', name: 'Vers 1', lines: ['Teil A', '--', 'Teil B'], origin: 'neu' },
+      { id: 'v1b', type: 'weiterer', name: null, lines: ['Fortsetzung Folie 2'], origin: 'neu' },
+      { id: 'v2', type: 'strophe', name: 'Vers 2', lines: ['Zweite Strophe'], origin: 'neu' },
+    ];
+
+    // Wiederholen der Fortsetzungsfolie wiederholt die übergeordnete Sektion „Vers 1“
+    // und fügt die Referenz hinter der Fortsetzungsfolie ein (zerreißt die Gruppe nicht)
+    const { song: repeated } = repeatPartAsReference(song, 1);
+    expect(repeated.parts.map((p) => p.id)).toEqual(['v1', 'v1b', repeated.parts[2].id, 'v2']);
+    expect(repeated.parts[2].refPartId).toBe('v1');
+    expect(repeated.verseOrder).toEqual(['Vers 1', 'Vers 1', 'Vers 2']);
+
+    // Eigenständiger unbenannter Teil bekommt beim Wiederholen automatisch einen Namen
+    const unnamedSong = createEmptySong();
+    unnamedSong.header.title = 'Unbenannt';
+    unnamedSong.parts = [
+      { id: 'u1', type: 'weiterer', name: null, lines: ['Freier Text'], origin: 'datei' },
+    ];
+    const { song: namedRepeat } = repeatPartAsReference(unnamedSong, 0);
+    expect(namedRepeat.parts[0].name).toBe('Teil');
+    expect(namedRepeat.parts[1].refPartId).toBe('u1');
+    expect(namedRepeat.verseOrder).toEqual(['Teil', 'Teil']);
+  });
+
+  it('expandVerseOrderToParts und syncPartsWithVerseOrder halten Karten & #VerseOrder synchron', () => {
+    const { song } = parseSongBytes(fixtureBytes('beispiel-unbekannte-kopfzeilen.sng'));
+    // parseSong bleibt unverändert (5 Body-Teile)
+    expect(song.parts).toHaveLength(5);
+
+    const expanded = expandVerseOrderToParts(song);
+    // Verse 1, Chorus (orig), Verse 2, Chorus (ref), Bridge, + unbenannter 5. Teil am Ende
+    expect(expanded).toHaveLength(6);
+    expect(expanded[3].refPartId).toBe(expanded[1].id);
+    expect(expanded[5].name).toBeNull();
+
+    // Unverändertes Speichern nach expandVerseOrderToParts erhält headerRaw und Body byte-identisch
+    expect(serializeSong({ ...song, parts: expanded })).toBe(
+      fixtureText('beispiel-unbekannte-kopfzeilen.sng'),
+    );
+
+    // VerseOrderBar-Änderung synchronisiert Referenzen und behält unbenutzte Snippets im Pool
+    const synced = syncPartsWithVerseOrder(
+      { ...song, parts: expanded },
+      ['Verse 1', 'Chorus', 'Bridge', 'Chorus'],
+    );
+    expect(synced.parts.filter(isReferencePart)).toHaveLength(1);
+    // Verse 2 bleibt als Original im Pool erhalten, auch wenn aus #VerseOrder entfernt
+    expect(synced.parts.some((p) => p.name === 'Verse 2' && !isReferencePart(p))).toBe(true);
+
+    // Leeren der Reihenfolge entfernt alle Referenzen, behält alle Originale
+    const cleared = syncPartsWithVerseOrder(synced, []);
+    expect(cleared.parts.some(isReferencePart)).toBe(false);
+    expect(cleared.parts).toHaveLength(5);
+    expect(cleared.verseOrder).toEqual([]);
+  });
+
+  it('erkennt identisch duplizierte Refrains in Altdateien und wandelt sie per Klick in Pool-Referenzen um', () => {
+    const legacy = createEmptySong();
+    legacy.header.title = 'Altdatei';
+    legacy.parts = [
+      { id: 'p1', type: 'strophe', name: 'Vers 1', lines: ['Strophe 1'], origin: 'datei' },
+      { id: 'p2', type: 'refrain', name: 'Refrain', lines: ['Gleicher Refrain', ''], origin: 'datei' },
+      { id: 'p3', type: 'strophe', name: 'Vers 2', lines: ['Strophe 2'], origin: 'datei' },
+      { id: 'p4', type: 'refrain', name: 'Refrain', lines: ['Gleicher Refrain'], origin: 'datei' },
+      { id: 'p5', type: 'refrain', name: 'Refrain', lines: ['Abgewandelter Schluss-Refrain'], origin: 'datei' },
+    ];
+
+    const dups = findExactDuplicateNamedParts(legacy.parts);
+    expect(dups).toEqual([{ originalId: 'p2', duplicateIds: ['p4'], name: 'Refrain' }]);
+
+    const converted = deduplicateNamedPartsToPool(legacy);
+    expect(converted.parts[3].refPartId).toBe('p2');
+    expect(converted.parts[3].lines).toEqual([]);
+    // Der abweichende Schluss-Refrain bleibt ein eigenständiges Original!
+    expect(isReferencePart(converted.parts[4])).toBe(false);
+    expect(converted.verseOrder).toEqual(['Vers 1', 'Refrain', 'Vers 2', 'Refrain', 'Refrain']);
+
+    const out = serializeSong(converted);
+    expect(out.match(/Gleicher Refrain/g)).toHaveLength(1);
+    expect(out).toContain('Abgewandelter Schluss-Refrain');
   });
 });

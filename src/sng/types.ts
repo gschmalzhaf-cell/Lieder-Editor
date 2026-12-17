@@ -17,6 +17,12 @@ export interface Part {
   /** Textzeilen des Teils. Eine leere Zeile („“) erzeugt Abstand auf der Folie. */
   lines: string[];
   origin: PartOrigin;
+  /**
+   * Falls gesetzt, verweist dieser Teil als schreibgeschützte Wiederholung auf das
+   * Original-Snippet mit dieser ID. Der Text wird live vom Original bezogen und
+   * beim Speichern in der .sng-Datei nicht dupliziert.
+   */
+  refPartId?: string;
 }
 
 export interface HeaderFields {
